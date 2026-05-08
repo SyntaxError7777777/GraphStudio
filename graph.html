@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GraphLab — Mathematical Visualizer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg-void:     #080b10;
+    --bg-panel:    #0d1117;
+    --bg-surface:  #131920;
+    --bg-elevated: #1a2230;
+    --border:      rgba(255,255,255,0.07);
+    --border-hi:   rgba(255,255,255,0.14);
+
+    --fn1:   #38bdf8;   /* sky-400 */
+    --fn2:   #fb923c;   /* orange-400 */
+    --pts:   #a78bfa;   /* violet-400 */
+    --axis:  rgba(255,255,255,0.18);
+    --grid:  rgba(255,255,255,0.04);
+    --label: rgba(255,255,255,0.35);
+
+    --text-hi:  #f0f6ff;
+    --text-mid: #8899b0;
+    --text-lo:  #445566;
+
+    --accent: #38bdf8;
+    --danger: #f87171;
+
+    --radius: 8px;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-void);
+    color: var(--text-hi);
+    font-family: var(--mono);
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  /* ── Layout ── */
+  #app {
+    display: grid;
+    grid-template-rows: 48px 1fr;
+    grid-template-columns: 300px 1fr;
+    grid-template-areas:
+      "topbar topbar"
+      "sidebar canvas";
+    height: 100dvh;
+  }
+
+  /* ── Top Bar ── */
+  #topbar {
+    grid-area: topbar;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: -0.5px;
+    color: var(--text-hi);
+    white-space: nowrap;
+  }
+  .logo span { color: var(--accent); }
+
+  .topbar-sep { flex: 1; }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 20px;
+    border: 1px solid var(--border-hi);
+    color: var(--text-mid);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .coord-display {
+    font-size: 11px;
+    color: var(--text-mid);
+    min-width: 180px;
+    text-align: right;
+  }
+  .coord-display strong { color: var(--text-hi); font-weight: 500; }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    grid-area: sidebar;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  #sidebar::-webkit-scrollbar { width: 4px; }
+  #sidebar::-webkit-scrollbar-track { background: transparent; }
+  #sidebar::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+
+  .panel {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    font-family: var(--display);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    margin-bottom: 12px;
+  }
+
+  /* ── Function Inputs ── */
+  .fn-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .fn-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .fn-label {
+    font-size: 11px;
+    color: var(--text-mid);
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-width: 24px;
+  }
+
+  .fn-input {
+    flex: 1;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-hi);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 10px;
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+  .fn-input:focus { border-color: var(--border-hi); }
+  .fn-input.error { border-color: var(--danger); background: rgba(248,113,113,0.06); }
+  .fn-input::placeholder { color: var(--text-lo); }
+
+  .error-msg {
+    font-size: 10px;
+    color: var(--danger);
+    margin-top: -6px;
+    margin-bottom: 6px;
+    padding-left: 18px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    height: 14px;
+  }
+  .error-msg.visible { opacity: 1; }
+
+  /* ── Points Input ── */
+  .pts-input {
+    width: 100%;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-hi);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 8px 10px;
+    outline: none;
+    resize: vertical;
+    min-height: 64px;
+    transition: border-color 0.2s;
+  }
+  .pts-input:focus { border-color: var(--border-hi); }
+  .pts-input::placeholder { color: var(--text-lo); }
+
+  .pts-hint {
+    font-size: 10px;
+    color: var(--text-lo);
+    margin-top: 6px;
+  }
+  .pts-hint span { color: var(--pts); }
+
+  /* ── Legend ── */
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background: var(--bg-surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .legend-line {
+    width: 24px;
+    height: 2px;
+    border-radius: 1px;
+    flex-shrink: 0;
+  }
+  .legend-circle {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .legend-text {
+    font-size: 11px;
+    color: var(--text-mid);
+    font-family: var(--mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Controls ── */
+  .ctrl-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .ctrl-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-mid);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-hi);
+    color: var(--text-hi);
+  }
+  .ctrl-btn:active { transform: scale(0.97); }
+
+  .ctrl-btn-full {
+    width: 100%;
+    padding: 8px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-mid);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ctrl-btn-full:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-hi);
+    color: var(--text-hi);
+  }
+
+  /* ── Stats ── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .stat-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+  }
+  .stat-label {
+    font-size: 9px;
+    color: var(--text-lo);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 3px;
+  }
+  .stat-val {
+    font-size: 12px;
+    color: var(--text-hi);
+    font-weight: 500;
+  }
+
+  /* ── Canvas Area ── */
+  #canvas-wrap {
+    grid-area: canvas;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-void);
+  }
+
+  #graph {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  /* ── Crosshair tooltip ── */
+  #crosshair-tip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-hi);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: var(--text-hi);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.1s;
+    z-index: 20;
+    font-family: var(--mono);
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    #app {
+      grid-template-rows: 48px 200px 1fr;
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "topbar"
+        "sidebar"
+        "canvas";
+    }
+    #sidebar {
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel { min-width: 220px; border-bottom: none; border-right: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Top Bar -->
+  <header id="topbar">
+    <div class="logo">Graph<span>Lab</span></div>
+    <span class="badge">Canvas 2D</span>
+    <div class="topbar-sep"></div>
+    <div class="coord-display" id="coord-display">Hover over canvas</div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside id="sidebar">
+
+    <!-- Functions -->
+    <div class="panel">
+      <div class="panel-title">Functions</div>
+
+      <div class="fn-row">
+        <div class="fn-dot" style="background:var(--fn1)"></div>
+        <span class="fn-label">f₁(x)</span>
+        <input class="fn-input" id="fn1" type="text" placeholder="e.g. Math.sin(x)" value="Math.sin(x)" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="error-msg" id="err1"></div>
+
+      <div class="fn-row">
+        <div class="fn-dot" style="background:var(--fn2)"></div>
+        <span class="fn-label">f₂(x)</span>
+        <input class="fn-input" id="fn2" type="text" placeholder="e.g. x*x/10" value="x*x/10" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="error-msg" id="err2"></div>
+    </div>
+
+    <!-- Points -->
+    <div class="panel">
+      <div class="panel-title">Point Plotter</div>
+      <textarea class="pts-input" id="pts-input" placeholder="(1,2), (3,-1), (-2,4)">(1, 2), (3, -1), (-2, 4), (0, 0)</textarea>
+      <div class="pts-hint">Pairs: <span>(x, y)</span> comma-separated</div>
+    </div>
+
+    <!-- Legend -->
+    <div class="panel">
+      <div class="panel-title">Legend</div>
+      <div class="legend-row">
+        <div class="legend-line" style="background:var(--fn1)"></div>
+        <span class="legend-text" id="leg1">f₁: Math.sin(x)</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-line" style="background:var(--fn2)"></div>
+        <span class="legend-text" id="leg2">f₂: x*x/10</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-circle" style="background:var(--pts)"></div>
+        <span class="legend-text" id="leg-pts">Points (4)</span>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="panel">
+      <div class="panel-title">Controls</div>
+      <div class="ctrl-grid">
+        <button class="ctrl-btn" onclick="zoom(1.3)">＋ Zoom In</button>
+        <button class="ctrl-btn" onclick="zoom(1/1.3)">－ Zoom Out</button>
+        <button class="ctrl-btn" onclick="panBy(-50,0)">← Pan</button>
+        <button class="ctrl-btn" onclick="panBy(50,0)">→ Pan</button>
+      </div>
+      <button class="ctrl-btn-full" onclick="resetView()">↺ Reset View</button>
+    </div>
+
+    <!-- Stats -->
+    <div class="panel">
+      <div class="panel-title">Viewport Info</div>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-label">Scale</div>
+          <div class="stat-val" id="stat-scale">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Origin</div>
+          <div class="stat-val" id="stat-origin">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">X Range</div>
+          <div class="stat-val" id="stat-xrange">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Y Range</div>
+          <div class="stat-val" id="stat-yrange">—</div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- Canvas -->
+  <div id="canvas-wrap">
+    <canvas id="graph"></canvas>
+    <div id="crosshair-tip"></div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  GraphLab — Core Engine
+// ═══════════════════════════════════════════
+
+const canvas = document.getElementById('graph');
+const ctx    = canvas.getContext('2d');
+const wrap   = document.getElementById('canvas-wrap');
+const tip    = document.getElementById('crosshair-tip');
+
+// View state
+let originX  = 0;   // canvas px
+let originY  = 0;
+let scale    = 50;  // px per unit
+
+// Mouse state
+let mouse    = { x: 0, y: 0, inside: false };
+let drag     = { active: false, startX: 0, startY: 0, ox: 0, oy: 0 };
+
+// ── Resize ─────────────────────────────────
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+  canvas.width  = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width  = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.scale(dpr, dpr);
+  // Center origin on first load / resize
+  if (originX === 0 && originY === 0) {
+    originX = w / 2;
+    originY = h / 2;
+  }
+  draw();
+}
+
+// ── Coordinate transform ────────────────────
+function toCanvas(mx, my) {
+  return { x: originX + mx * scale, y: originY - my * scale };
+}
+function toMath(cx, cy) {
+  return { x: (cx - originX) / scale, y: (originY - cy) / scale };
+}
+
+// ── Safe math eval ──────────────────────────
+const MATH_SCOPE = {
+  Math, PI: Math.PI, E: Math.E, Infinity,
+  abs: Math.abs, sin: Math.sin, cos: Math.cos, tan: Math.tan,
+  asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+  exp: Math.exp, log: Math.log, log2: Math.log2, log10: Math.log10,
+  sqrt: Math.sqrt, cbrt: Math.cbrt, pow: Math.pow,
+  floor: Math.floor, ceil: Math.ceil, round: Math.round,
+  sign: Math.sign, min: Math.min, max: Math.max,
+};
+
+function safeEval(expr, x) {
+  const scope = { ...MATH_SCOPE, x };
+  const keys = Object.keys(scope);
+  const vals = keys.map(k => scope[k]);
+  // eslint-disable-next-line no-new-func
+  const fn = new Function(...keys, `"use strict"; return (${expr});`);
+  return fn(...vals);
+}
+
+function makeEvaluator(expr) {
+  if (!expr.trim()) return null;
+  const keys = Object.keys(MATH_SCOPE);
+  const vals = keys.map(k => MATH_SCOPE[k]);
+  // Compile once, call many times
+  // eslint-disable-next-line no-new-func
+  const fn = new Function(...keys, 'x', `"use strict"; return (${expr});`);
+  return (x) => fn(...vals, x);
+}
+
+// ── Grid helpers ────────────────────────────
+function niceStep(approx) {
+  const pow = Math.pow(10, Math.floor(Math.log10(approx)));
+  const frac = approx / pow;
+  if (frac < 1.5) return pow;
+  if (frac < 3.5) return 2 * pow;
+  if (frac < 7.5) return 5 * pow;
+  return 10 * pow;
+}
+
+function fmt(n) {
+  if (Math.abs(n) >= 1e5 || (Math.abs(n) < 0.001 && n !== 0)) return n.toExponential(1);
+  const s = parseFloat(n.toPrecision(6)).toString();
+  return s;
+}
+
+// ── Draw ────────────────────────────────────
+function draw() {
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#080b10';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Grid & Axes ──
+  const targetTicks = 8;
+  const approxStep  = (W / scale) / targetTicks;
+  const step        = niceStep(approxStep);
+  const pxStep      = step * scale;
+
+  const startX = Math.floor((0 - originX) / pxStep) * pxStep + originX;
+  const startY = Math.floor((0 - originY) / pxStep) * pxStep + originY;
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth   = 1;
+  ctx.beginPath();
+  for (let x = startX; x < W; x += pxStep) {
+    ctx.moveTo(x, 0); ctx.lineTo(x, H);
+  }
+  for (let y = startY; y < H; y += pxStep) {
+    ctx.moveTo(0, y); ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+
+  // Sub-grid (lighter)
+  const subStep = pxStep / 5;
+  if (subStep > 8) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (let x = startX; x < W; x += subStep) {
+      ctx.moveTo(x, 0); ctx.lineTo(x, H);
+    }
+    for (let y = startY; y < H; y += subStep) {
+      ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath();
+  // X axis
+  ctx.moveTo(0, originY); ctx.lineTo(W, originY);
+  // Y axis
+  ctx.moveTo(originX, 0); ctx.lineTo(originX, H);
+  ctx.stroke();
+
+  // Tick labels
+  ctx.fillStyle  = 'rgba(255,255,255,0.32)';
+  ctx.font       = '10px JetBrains Mono, monospace';
+  ctx.textAlign  = 'center';
+  ctx.textBaseline = 'top';
+
+  for (let x = startX; x <= W; x += pxStep) {
+    const mx = (x - originX) / scale;
+    if (Math.abs(mx) < step * 0.1) continue;
+    const label = fmt(mx);
+    const ty = Math.min(Math.max(originY + 4, 4), H - 14);
+    ctx.fillText(label, x, ty);
+    // tick
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, originY - 4); ctx.lineTo(x, originY + 4);
+    ctx.stroke();
+  }
+
+  ctx.textAlign    = 'right';
+  ctx.textBaseline = 'middle';
+  for (let y = startY; y <= H; y += pxStep) {
+    const my = (originY - y) / scale;
+    if (Math.abs(my) < step * 0.1) continue;
+    const label = fmt(my);
+    const tx = Math.min(Math.max(originX - 6, label.length * 7), W - 4);
+    ctx.fillText(label, tx, y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(originX - 4, y); ctx.lineTo(originX + 4, y);
+    ctx.stroke();
+  }
+
+  // Origin label
+  ctx.fillStyle    = 'rgba(255,255,255,0.22)';
+  ctx.textAlign    = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('0', originX - 6, originY + 4);
+
+  // ── Plot Functions ──
+  const fn1expr = document.getElementById('fn1').value.trim();
+  const fn2expr = document.getElementById('fn2').value.trim();
+
+  plotFunction(fn1expr, '#38bdf8', 'err1', 'leg1');
+  plotFunction(fn2expr, '#fb923c', 'err2', 'leg2');
+
+  // ── Plot Points ──
+  plotPoints();
+
+  // ── Crosshair ──
+  if (mouse.inside) drawCrosshair();
+
+  // ── Stats ──
+  updateStats(W, H, step);
+}
+
+// ── Plot a function ─────────────────────────
+function plotFunction(expr, color, errId, legId) {
+  const errEl = document.getElementById(errId);
+  const legEl = document.getElementById(legId);
+  const inp   = document.getElementById(errId === 'err1' ? 'fn1' : 'fn2');
+
+  legEl.textContent = expr ? `f: ${expr}` : '(empty)';
+
+  if (!expr) {
+    errEl.classList.remove('visible');
+    inp.classList.remove('error');
+    return;
+  }
+
+  let evaluator;
+  try {
+    evaluator = makeEvaluator(expr);
+    // test it
+    const t = evaluator(0);
+    if (typeof t !== 'number' && !isNaN(t)) throw new Error('NaN');
+  } catch(e) {
+    errEl.textContent = 'Syntax error';
+    errEl.classList.add('visible');
+    inp.classList.add('error');
+    return;
+  }
+
+  errEl.classList.remove('visible');
+  inp.classList.remove('error');
+
+  const W = canvas.clientWidth;
+  const samples = Math.max(W * 2, 2000);
+  const xMin = (0 - originX) / scale;
+  const xMax = (W - originX) / scale;
+  const dx   = (xMax - xMin) / samples;
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 2.2;
+  ctx.lineJoin    = 'round';
+  ctx.lineCap     = 'round';
+  ctx.shadowColor = color;
+  ctx.shadowBlur  = 6;
+
+  const H = canvas.clientHeight;
+  const yMin = (originY - H) / scale;
+  const yMax = originY / scale;
+  const CLAMP = (H + 50);
+
+  ctx.beginPath();
+  let penDown = false;
+
+  for (let i = 0; i <= samples; i++) {
+    const x  = xMin + i * dx;
+    let y;
+    try { y = evaluator(x); } catch(e) { penDown = false; continue; }
+
+    if (!isFinite(y) || isNaN(y)) { penDown = false; continue; }
+
+    const cy = originY - y * scale;
+
+    // Discontinuity guard: if jump is too large, lift pen
+    if (penDown && Math.abs(cy - ctx.currentY) > CLAMP) {
+      penDown = false;
+    }
+
+    const clamped = Math.max(-50, Math.min(H + 50, cy));
+    if (!penDown) { ctx.moveTo(originX + x * scale, clamped); penDown = true; }
+    else { ctx.lineTo(originX + x * scale, clamped); }
+    ctx.currentY = cy;
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+// ── Plot discrete points ─────────────────────
+function plotPoints() {
+  const raw    = document.getElementById('pts-input').value;
+  const legEl  = document.getElementById('leg-pts');
+  const pairs  = [];
+  const regex  = /\(\s*(-?[\d.eE+-]+)\s*,\s*(-?[\d.eE+-]+)\s*\)/g;
+  let match;
+  while ((match = regex.exec(raw)) !== null) {
+    const px = parseFloat(match[1]);
+    const py = parseFloat(match[2]);
+    if (isFinite(px) && isFinite(py)) pairs.push([px, py]);
+  }
+
+  legEl.textContent = `Points (${pairs.length})`;
+
+  const H = canvas.clientHeight;
+  const W = canvas.clientWidth;
+
+  ctx.fillStyle   = '#a78bfa';
+  ctx.shadowColor = '#a78bfa';
+  ctx.shadowBlur  = 10;
+
+  pairs.forEach(([mx, my]) => {
+    const cx = originX + mx * scale;
+    const cy = originY - my * scale;
+    if (cx < -20 || cx > W + 20 || cy < -20 || cy > H + 20) return;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    // Ring
+    ctx.strokeStyle = 'rgba(167,139,250,0.4)';
+    ctx.lineWidth   = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    // Label
+    ctx.fillStyle    = 'rgba(167,139,250,0.7)';
+    ctx.font         = '9px JetBrains Mono, monospace';
+    ctx.textAlign    = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.shadowBlur   = 0;
+    ctx.fillText(`(${fmt(mx)}, ${fmt(my)})`, cx + 12, cy - 4);
+    ctx.fillStyle = '#a78bfa';
+    ctx.shadowBlur = 10;
+  });
+  ctx.shadowBlur = 0;
+}
+
+// ── Crosshair ───────────────────────────────
+function drawCrosshair() {
+  const { x, y } = mouse;
+  const W = canvas.clientWidth;
+  const H = canvas.clientHeight;
+
+  ctx.setLineDash([4, 6]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth   = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, 0); ctx.lineTo(x, H);
+  ctx.moveTo(0, y); ctx.lineTo(W, y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Dot at intersection
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.arc(x, y, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ── Stats update ─────────────────────────────
+function updateStats(W, H, step) {
+  const xMin = (0 - originX) / scale;
+  const xMax = (W - originX) / scale;
+  const yMin = (originY - H) / scale;
+  const yMax = originY / scale;
+  document.getElementById('stat-scale').textContent  = scale.toFixed(1) + ' px/u';
+  document.getElementById('stat-origin').textContent = `(${fmt((0-originX)/scale)}, ${fmt(originY/scale)})`;
+  document.getElementById('stat-xrange').textContent = `[${fmt(xMin)}, ${fmt(xMax)}]`;
+  document.getElementById('stat-yrange').textContent = `[${fmt(yMin)}, ${fmt(yMax)}]`;
+}
+
+// ═══════════════════════════════════════════
+//  Interaction
+// ═══════════════════════════════════════════
+
+// Pan
+canvas.addEventListener('mousedown', e => {
+  drag.active = true;
+  drag.startX = e.clientX;
+  drag.startY = e.clientY;
+  drag.ox     = originX;
+  drag.oy     = originY;
+  canvas.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', e => {
+  if (drag.active) {
+    originX = drag.ox + (e.clientX - drag.startX);
+    originY = drag.oy + (e.clientY - drag.startY);
+    draw();
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const cx   = e.clientX - rect.left;
+  const cy   = e.clientY - rect.top;
+
+  if (cx >= 0 && cy >= 0 && cx <= rect.width && cy <= rect.height) {
+    mouse.inside = true;
+    mouse.x = cx;
+    mouse.y = cy;
+    const { x: mx, y: my } = toMath(cx, cy);
+    document.getElementById('coord-display').innerHTML =
+      `x = <strong>${fmt(mx)}</strong>&ensp;y = <strong>${fmt(my)}</strong>`;
+
+    // Tooltip
+    const pad = 14;
+    let tx = cx + pad, ty = cy - 28;
+    if (tx + 160 > rect.width)  tx = cx - 160 - pad;
+    if (ty < 4)                  ty = cy + pad;
+    tip.style.left    = tx + 'px';
+    tip.style.top     = ty + 'px';
+    tip.style.opacity = '1';
+    tip.textContent   = `(${fmt(mx)}, ${fmt(my)})`;
+
+    if (!drag.active) draw();
+  } else {
+    if (mouse.inside) {
+      mouse.inside = false;
+      tip.style.opacity = '0';
+      document.getElementById('coord-display').textContent = 'Hover over canvas';
+      draw();
+    }
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  drag.active = false;
+  canvas.style.cursor = 'crosshair';
+});
+
+// Zoom toward cursor
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect   = canvas.getBoundingClientRect();
+  const cx     = e.clientX - rect.left;
+  const cy     = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const newScale = Math.min(Math.max(scale * factor, 2), 5000);
+  const ratio    = newScale / scale;
+  originX = cx + (originX - cx) * ratio;
+  originY = cy + (originY - cy) * ratio;
+  scale   = newScale;
+  draw();
+}, { passive: false });
+
+// Touch (pan on mobile)
+let lastTouch = null;
+let pinchDist  = null;
+
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    drag.ox   = originX; drag.oy = originY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchDist = Math.hypot(dx, dy);
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && lastTouch) {
+    originX = drag.ox + (e.touches[0].clientX - lastTouch.x);
+    originY = drag.oy + (e.touches[0].clientY - lastTouch.y);
+    draw();
+  } else if (e.touches.length === 2 && pinchDist) {
+    const dx   = e.touches[0].clientX - e.touches[1].clientX;
+    const dy   = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - canvas.getBoundingClientRect().left;
+    const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - canvas.getBoundingClientRect().top;
+    const factor = dist / pinchDist;
+    const newScale = Math.min(Math.max(scale * factor, 2), 5000);
+    const ratio    = newScale / scale;
+    originX  = midX + (originX - midX) * ratio;
+    originY  = midY + (originY - midY) * ratio;
+    scale    = newScale;
+    pinchDist = dist;
+    draw();
+  }
+}, { passive: false });
+
+// ── Programmatic zoom/pan ────────────────────
+function zoom(factor) {
+  const W = canvas.clientWidth / 2;
+  const H = canvas.clientHeight / 2;
+  const newScale = Math.min(Math.max(scale * factor, 2), 5000);
+  const ratio    = newScale / scale;
+  originX = W + (originX - W) * ratio;
+  originY = H + (originY - H) * ratio;
+  scale   = newScale;
+  draw();
+}
+
+function panBy(dx, dy) {
+  originX += dx; originY += dy;
+  draw();
+}
+
+function resetView() {
+  originX = canvas.clientWidth  / 2;
+  originY = canvas.clientHeight / 2;
+  scale   = 50;
+  draw();
+}
+
+// ── Live re-render on input ──────────────────
+['fn1', 'fn2', 'pts-input'].forEach(id => {
+  document.getElementById(id).addEventListener('input', draw);
+});
+
+// ── Resize observer ──────────────────────────
+const ro = new ResizeObserver(() => {
+  // Keep math origin stable across resize
+  const oldW = canvas.clientWidth;
+  const oldH = canvas.clientHeight;
+  const ox = originX, oy = originY;
+  resize();
+  // Shift origin to maintain center
+  if (oldW && oldH) {
+    originX = ox + (canvas.clientWidth  - oldW) / 2;
+    originY = oy + (canvas.clientHeight - oldH) / 2;
+    draw();
+  }
+});
+ro.observe(wrap);
+
+// ── Init ─────────────────────────────────────
+window.addEventListener('load', () => {
+  resize();
+});
+
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>
